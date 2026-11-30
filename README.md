@@ -4,18 +4,18 @@ A practical, highly configurable Bun service / tool to automatically manage a li
 
 - [How does it work](#how-does-it-work)
 - [Setup guide](#setup-guide)
-  - [Cloudflare API token](#cloudflare-api-token)
-  - [Cloudflare IP list](#cloudflare-ip-list)
-  - [Cloudflare firewall rule](#cloudflare-firewall-rule)
-  - [Running with Docker](#running-with-docker)
-  - [Running directly with Bun](#running-directly-with-bun)
-  - [Running on Cloudflare Workers](#running-on-cloudflare-workers)
+    - [Cloudflare API token](#cloudflare-api-token)
+    - [Cloudflare IP list](#cloudflare-ip-list)
+    - [Cloudflare firewall rule](#cloudflare-firewall-rule)
+    - [Running with Docker](#running-with-docker)
+    - [Running directly with Bun](#running-directly-with-bun)
+    - [Running on Cloudflare Workers](#running-on-cloudflare-workers)
 - [Service configuration](#service-configuration)
 - [Endpoints](#endpoints)
-  - [Securing with HTTPS](#securing-with-https)
+    - [Securing with HTTPS](#securing-with-https)
 - [Client configuration](#client-configuration)
-  - [Tasker sample action](#tasker-sample-action)
-  - [iOS Shortcuts](#ios-shortcuts)
+    - [Tasker sample action](#tasker-sample-action)
+    - [iOS Shortcuts](#ios-shortcuts)
 - [FAQ](#faq)
 
 ![AllowMe diagram](docs/images/diagram.png)
@@ -40,15 +40,17 @@ Everything above is highly customizable via environment variables.
 
 1. Get your Cloudflare API token.
 2. Prepare the environment variables:
-  - `$ALLOWME_CF_ZONE` = your domain / zone.
-  - `$ALLOWME_CF_TOKEN` = your Cloudflare API token with the necessary permissions.
-  - `$ALLOWME_SERVER_SECRET` = your custom secret / password used to authenticate to the service.
+
+- `$ALLOWME_CF_ZONE` = your domain / zone.
+- `$ALLOWME_CF_TOKEN` = your Cloudflare API token with the necessary permissions.
+- `$ALLOWME_SERVER_SECRET` = your custom secret / password used to authenticate to the service.
+
 3. Run the `igoramadas/cloudflare-allowme` Docker image with the variables above.
 4. Configure your mobile devices to ping the service's `/allow` endpoint regularly, when the connection changes, or via shortcuts on your mobile launcher.
 5. Enjoy!
 
 ## Setup guide
-# i5WD+MoQrGxKzRP1/jecyaywC8k5hnaDLTqES2Tvzx8=
+
 You should have a zone (domain) already registered with Cloudflare. If you don't, please follow [these steps](https://support.cloudflare.com/hc/en-us/articles/201720164-Creating-a-Cloudflare-account-and-adding-a-website).
 
 ### Cloudflare API token
@@ -58,13 +60,17 @@ Mandatory. First step is to create an API token for the service, which is needed
 1. Go to https://dash.cloudflare.com/profile/api-tokens.
 2. Click on the "Create token" button, then proceed to "Custom token" > "Get started". [⧉](./docs/images/api-tokens.png)
 3. Give the token a name (example: AllowMe), and the following permissions: [⧉](./docs/images/api-token-create.png)
-  - Account > Account Filter Lists > Edit
-  - Account > Account Settings > Read
-  - Zone > Zone > Read
-  - Zone > Zone WAF > Edit (needed to create and read the WAF custom rule)
+
+- Account > Account Filter Lists > Edit
+- Account > Account Settings > Read
+- Zone > Zone > Read
+- Zone > Zone WAF > Edit (needed to create and read the WAF custom rule)
+
 4. Include the account and zone resources:
-  - Include > _MY_ACCOUNT_NAME_
-  - Include > Specific zone > _MY_ZONE.TLD_
+
+- Include > _MY_ACCOUNT_NAME_
+- Include > Specific zone > _MY_ZONE.TLD_
+
 5. Click "Continue to summary", then "Save token".
 6. Copy the token value, it will be used as the `$ALLOWME_CF_TOKEN` variable.
 
@@ -83,7 +89,8 @@ If you already have an IP list that you want to reuse, you can simply grab its I
 2. Select the "Lists" tab.
 3. Click on "Edit" next to the list name.
 4. Get the list ID from the URL, to be used as the `$ALLOWME_CF_LISTID` variable: [⧉](./docs/images/ip-list-edit.png)
-  - Example: https://dash.cloudflare.com/account123/configurations/lists/LIST_ID
+
+- Example: https://dash.cloudflare.com/account123/configurations/lists/LIST_ID
 
 ### Cloudflare firewall rule
 
@@ -93,8 +100,10 @@ Optional. Pretty much like the IP list above, the service can automatically crea
 2. On the left sidebar, open "Security" > "WAF" (previously called Firewall Rules). [⧉](./docs/images/firewall.png)
 3. Click on the "Create rule" button, under the "Custom rules" tab.
 4. Give it a name and the following properties:
-  - Filter: "IP Source Address", "is in list", "allowme" (or the name of the list you have created manually)
-  - Action: "Skip" > "All remaining custom rules"
+
+- Filter: "IP Source Address", "is in list", "allowme" (or the name of the list you have created manually)
+- Action: "Skip" > "All remaining custom rules"
+
 5. Click "Deploy" to save.
 
 ### Running with Docker
@@ -157,30 +166,30 @@ If you're upgrading from a previous version that was using Cloudflare Containers
 
 ## Service configuration
 
-The service is fully configured via environment variables, either directly or via a `.env` file. Variables marked with an asterisk * are mandatory.
+The service is fully configured via environment variables, either directly or via a `.env` file. Variables marked with an asterisk \* are mandatory.
 
-| VARIABLE | TYPE | DETAILS |
-| --- | --- | --- |
-| **ALLOWME_CF_TOKEN** * |  string | Your Cloudflare API token. Falls back to `$CLOUDFLARE_API_TOKEN` if unset. |
-| **ALLOWME_CF_ZONE** * | string | The zone which should be updated, for example "mydomain.com". |
-| **ALLOWME_CF_ACCOUNTID** | string | If you have multiple accounts, you can set the ID of the correct account here. If unset, the service will use the main account. The account ID can be taken from your dashboard URL, it's the token string right after dash.cloudflare.com/. Falls back to `$CLOUDFLARE_ACCOUNT_ID` if unset. |
-| **ALLOWME_CF_LISTID** | string | Optional. The IP list ID, in case you don't want to have a dedicated "allowme" list. You can get the list ID from the URL of its edit page. If set, you'll have to configure the firewall rule manually (see the "Firewall rule" section above). |
-| | | |
-| **ALLOWME_SERVER_PORT** | number | Web server HTTP port. Defaults to "8080". |
-| **ALLOWME_SERVER_SECRET** * | string | The secret / token that you should pass to the service via the "Authorization:Bearer" header, or the "secret" query string, or as the password on the Basic Auth prompt. Mandatory. |
-| **ALLOWME_SERVER_USER** | string | Username to be used on the Basic Auth prompt (see below). Defaults to "allowme". |
-| **ALLOWME_SERVER_PROMPT** | boolean | Optional, set to false to disable the Basic Auth prompt so only an Authorization (Bearer) header is accepted. |
-| **ALLOWME_SERVER_TRUSTPROXY** | boolean | Optional, set to false to disable parsing the client IP from _X-Forwarded-For_ headers. |
-| **ALLOWME_SERVER_HOME** | string | Optional, full URL to where users should be redirect if they git the root / path of the service. If missing the https://, this will be treated as text and that text will be displayed instead. Defaults to https://ramadas.net. |
-| | | |
-| **ALLOWME_IP_MAXAGE** | number | How long (in minutes) IPs should stay in the allowed list. Defaults to 1440 (1 day). Set to 0 to disable auto removing IPs. |
-| **ALLOWME_IP_BLOCKINTERVAL** | number | How long (in minutes) IPs should be blocked in case of repeated authentication failures. Defaults to 60 minutes (1 hour). Set to 0 to disable blocking. |
-| **ALLOWME_IP_DENYCOUNT** | number | How many times can an IP fail to authenticate before getting blocked. Defaults to 5. Setting to 0 will block IPs on their first failed auth. |
-| | | |
-| **ALLOWME_ADMIN_ENABLED** | boolean | Optional, enables the admin dashboard under the /admin path. Disabled by default. Requires `ALLOWME_ADMIN_PASSWORD` to be set. |
-| **ALLOWME_ADMIN_PASSWORD** | string | The password required to use the admin dashboard, asked on a sign-in form. |
-| | | |
-| **ALLOWME_LOG_LEVEL** | none, error, info | Console logging level. Set to "none" to fully disable logging, or "error" to only log errors and warnings. Defaults to "info", which logs everything. |
+| VARIABLE                      | TYPE              | DETAILS                                                                                                                                                                                                                                                                                       |
+| ----------------------------- | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **ALLOWME_CF_TOKEN** \*       | string            | Your Cloudflare API token. Falls back to `$CLOUDFLARE_API_TOKEN` if unset.                                                                                                                                                                                                                    |
+| **ALLOWME_CF_ZONE** \*        | string            | The zone which should be updated, for example "mydomain.com".                                                                                                                                                                                                                                 |
+| **ALLOWME_CF_ACCOUNTID**      | string            | If you have multiple accounts, you can set the ID of the correct account here. If unset, the service will use the main account. The account ID can be taken from your dashboard URL, it's the token string right after dash.cloudflare.com/. Falls back to `$CLOUDFLARE_ACCOUNT_ID` if unset. |
+| **ALLOWME_CF_LISTID**         | string            | Optional. The IP list ID, in case you don't want to have a dedicated "allowme" list. You can get the list ID from the URL of its edit page. If set, you'll have to configure the firewall rule manually (see the "Firewall rule" section above).                                              |
+|                               |                   |                                                                                                                                                                                                                                                                                               |
+| **ALLOWME_SERVER_PORT**       | number            | Web server HTTP port. Defaults to "8080".                                                                                                                                                                                                                                                     |
+| **ALLOWME_SERVER_SECRET** \*  | string            | The secret / token that you should pass to the service via the "Authorization:Bearer" header, or the "secret" query string, or as the password on the Basic Auth prompt. Mandatory.                                                                                                           |
+| **ALLOWME_SERVER_USER**       | string            | Username to be used on the Basic Auth prompt (see below). Defaults to "allowme".                                                                                                                                                                                                              |
+| **ALLOWME_SERVER_PROMPT**     | boolean           | Optional, set to false to disable the Basic Auth prompt so only an Authorization (Bearer) header is accepted.                                                                                                                                                                                 |
+| **ALLOWME_SERVER_TRUSTPROXY** | boolean           | Optional, set to false to disable parsing the client IP from _X-Forwarded-For_ headers.                                                                                                                                                                                                       |
+| **ALLOWME_SERVER_HOME**       | string            | Optional, full URL to where users should be redirect if they git the root / path of the service. If missing the https://, this will be treated as text and that text will be displayed instead. Defaults to https://ramadas.net.                                                              |
+|                               |                   |                                                                                                                                                                                                                                                                                               |
+| **ALLOWME_IP_MAXAGE**         | number            | How long (in minutes) IPs should stay in the allowed list. Defaults to 1440 (1 day). Set to 0 to disable auto removing IPs.                                                                                                                                                                   |
+| **ALLOWME_IP_BLOCKINTERVAL**  | number            | How long (in minutes) IPs should be blocked in case of repeated authentication failures. Defaults to 60 minutes (1 hour). Set to 0 to disable blocking.                                                                                                                                       |
+| **ALLOWME_IP_DENYCOUNT**      | number            | How many times can an IP fail to authenticate before getting blocked. Defaults to 5. Setting to 0 will block IPs on their first failed auth.                                                                                                                                                  |
+|                               |                   |                                                                                                                                                                                                                                                                                               |
+| **ALLOWME_ADMIN_ENABLED**     | boolean           | Optional, enables the admin dashboard under the /admin path. Disabled by default. Requires `ALLOWME_ADMIN_PASSWORD` to be set.                                                                                                                                                                |
+| **ALLOWME_ADMIN_PASSWORD**    | string            | The password required to use the admin dashboard, asked on a sign-in form.                                                                                                                                                                                                                    |
+|                               |                   |                                                                                                                                                                                                                                                                                               |
+| **ALLOWME_LOG_LEVEL**         | none, error, info | Console logging level. Set to "none" to fully disable logging, or "error" to only log errors and warnings. Defaults to "info", which logs everything.                                                                                                                                         |
 
 #### Sample .env file
 
@@ -194,13 +203,13 @@ ALLOWME_SERVER_PROMPT=false
 
 ## Endpoints
 
-| Method | Path | Details |
-| - | - | - |
-| GET | **/** | Redirect the user or display a text, depending on the `$ALLOWME_SERVER_HOME` variable |
-| GET | **/allow** | Add the client IP to the allow list |
-| GET | **/block** | Remove the client IP from the allow list |
-| GET | **/banned** | Return list of IPs banner due to failed authentication |
-| GET | **/admin** | Admin dashboard, only when `$ALLOWME_ADMIN_ENABLED` is set |
+| Method | Path        | Details                                                                               |
+| ------ | ----------- | ------------------------------------------------------------------------------------- |
+| GET    | **/**       | Redirect the user or display a text, depending on the `$ALLOWME_SERVER_HOME` variable |
+| GET    | **/allow**  | Add the client IP to the allow list                                                   |
+| GET    | **/block**  | Remove the client IP from the allow list                                              |
+| GET    | **/banned** | Return list of IPs banner due to failed authentication                                |
+| GET    | **/admin**  | Admin dashboard, only when `$ALLOWME_ADMIN_ENABLED` is set                            |
 
 ### Admin dashboard
 
@@ -245,7 +254,7 @@ Please note:
 
 All endpoints except the root "/" require an `Authorization: Bearer $ALLOWME_SERVER_SECRET` header. If missing, a prompt should be displayed on the browser, asking for username (ALLOWME_SERVER_USER) and password (ALLOWME_SERVER_SECRET). If the `$ALLOWME_SERVER_PROMPT` is set to false, then the prompt will be disabled and the request will be rejected.
 
-In case you don't have access to the request headers, you can also pass the secret as a query parameter, like `/allow?secret=ALLOWME_SERVER_SECRET`. But bear in mind that this is  less secure, as the secret will likely appear in the server logs.
+In case you don't have access to the request headers, you can also pass the secret as a query parameter, like `/allow?secret=ALLOWME_SERVER_SECRET`. But bear in mind that this is less secure, as the secret will likely appear in the server logs.
 
 ### Securing with HTTPS
 
