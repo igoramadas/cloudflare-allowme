@@ -2,8 +2,8 @@
 
 import {parseIP} from "./utils"
 import settings from "./settings.js"
+import state from "./state"
 import logger from "anyhow"
-import axios, {AxiosRequestConfig} from "axios"
 
 // IP items comments are prefixed with an AllowMe.
 export const commentPrefix: string = "AllowMe: "
@@ -11,9 +11,7 @@ export const commentPrefix: string = "AllowMe: "
 // Phase of the ruleset holding the zone's custom WAF rules.
 const firewallPhase: string = "http_request_firewall_custom"
 
-// IPs will be removed from the allowme list only if they haven't been
-// pinged for a certain amount of time.
-const ipTimestamp: {[ip: string]: number} = {}
+const {ipTimestamp} = state
 
 /**
  * Get account ID from Cloudflare.
@@ -282,6 +280,11 @@ export const cleanup = async (): Promise<void> => {
         const age = maxAge * 1000 * 60
         const data = {items: []}
 
+        // Forget expired ping timestamps.
+        for (let [ip, timestamp] of Object.entries(ipTimestamp)) {
+            if (now - age >= timestamp) delete ipTimestamp[ip]
+        }
+
         // Fetch and process list of IPs.
         const items = await getListItems()
 
@@ -325,30 +328,28 @@ export const cleanup = async (): Promise<void> => {
  * @param body Request body to be posted.
  */
 const makeRequest = async (path: string, method?: "GET" | "POST" | "DELETE", body?: any): Promise<any> => {
-    try {
-        const options: AxiosRequestConfig = {
-            method: method || "GET",
-            headers: {Authorization: `Bearer ${settings.cloudflare.token}`}
-        }
-        if (body) {
-            options.data = body
-        }
+    const options: RequestInit = {
+        method: method || "GET",
+        headers: {Authorization: `Bearer ${settings.cloudflare.token}`}
+    }
+    if (body) {
+        options.headers["Content-Type"] = "application/json"
+        options.body = JSON.stringify(body)
+    }
 
-        const res = await axios(`https://api.cloudflare.com/client/v4/${path}`, options)
+    const res = await fetch(`https://api.cloudflare.com/client/v4/${path}`, options)
+    const data: any = await res.json().catch(() => null)
 
-        if (res.data && res.data.result) {
-            return res.data.result
-        } else if (!body) {
-            throw new Error(`Invalid data: ${path}`)
-        }
-    } catch (ex) {
-        if (ex.response) {
-            const details = ex.response.data?.errors ? ex.response.data.errors.map((e) => e.message).join(" | ") : ex.message
-            const err: any = new Error(`${ex.response.status} - ${details}`)
-            err.statusCode = ex.response.status
-            throw err
-        } else {
-            throw ex
-        }
+    if (!res.ok) {
+        const details = data?.errors ? data.errors.map((e) => e.message).join(" | ") : res.statusText
+        const err: any = new Error(`${res.status} - ${details}`)
+        err.statusCode = res.status
+        throw err
+    }
+
+    if (data?.result) {
+        return data.result
+    } else if (!body) {
+        throw new Error(`Invalid data: ${path}`)
     }
 }

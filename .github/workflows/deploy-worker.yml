@@ -7,7 +7,6 @@ on:
         paths:
             - "src/**"
             - "worker/**"
-            - "Dockerfile"
             - "package.json"
             - "bun.lock"
             - ".github/workflows/deploy-worker.yml"
@@ -33,18 +32,18 @@ jobs:
                   node-version: 24
                   cache: npm
                   cache-dependency-path: worker/package-lock.json
+            - uses: oven-sh/setup-bun@v2
+            - name: Install service dependencies
+              working-directory: .
+              run: bun install --production --frozen-lockfile
             - run: npm ci
-            - name: Deploy worker and container
+            - name: Deploy worker
               env:
                   ALLOWME_DOMAIN: ${{ secrets.ALLOWME_DOMAIN }}
                   ALLOWME_CF_ZONE: ${{ secrets.ALLOWME_CF_ZONE }}
-                  ALLOWME_CONTAINER_NAME: ${{ secrets.ALLOWME_CONTAINER_NAME }}
               run: |
                   : "${ALLOWME_DOMAIN:?Missing ALLOWME_DOMAIN secret}"
                   : "${ALLOWME_CF_ZONE:?Missing ALLOWME_CF_ZONE secret}"
-                  if [ -n "$ALLOWME_CONTAINER_NAME" ]; then
-                      jq --arg n "$ALLOWME_CONTAINER_NAME" '.containers[0].name = $n' wrangler.jsonc > wrangler.tmp && mv wrangler.tmp wrangler.jsonc
-                  fi
                   npx wrangler deploy --name "$ALLOWME_WORKER_NAME" --domain "$ALLOWME_DOMAIN" --var "ALLOWME_CF_ZONE:$ALLOWME_CF_ZONE"
             - name: Update worker secrets
               env:

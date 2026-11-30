@@ -135,9 +135,9 @@ $ pm2 start src/index.ts --interpreter bun
 
 ### Running on Cloudflare Workers
 
-The [worker](worker) folder has a Cloudflare Worker that runs the same Docker image as a [Cloudflare Container](https://developers.cloudflare.com/containers/) (requires the Workers Paid plan). The Worker forwards all requests to a single container, and a cron trigger wakes it up every hour so the IP cleanup keeps running.
+The [worker](worker) folder has a Cloudflare Worker that runs the service inside a single [Durable Object](https://developers.cloudflare.com/durable-objects/). A cron trigger runs the IP cleanup every hour.
 
-To deploy it from your machine (Docker must be running):
+To deploy it from your machine:
 
 ```
 $ make worker-install
@@ -149,9 +149,11 @@ $ npx wrangler deploy --domain allowme.mydomain.com --var ALLOWME_CF_ZONE:mydoma
 
 For local development, copy `worker/.dev.vars.example` to `worker/.dev.vars` and run `make worker-dev`.
 
-To deploy with GitHub Actions instead, see [.github/workflows/deploy-worker.yml](.github/workflows/deploy-worker.yml). It needs these repository secrets: `CLOUDFLARE_API_TOKEN` (with Workers and Containers deploy permissions), `CLOUDFLARE_ACCOUNT_ID`, `ALLOWME_DOMAIN`, `ALLOWME_CF_ZONE` and `ALLOWME_SERVER_SECRET`. Optionally set `ALLOWME_WORKER_NAME` to override the worker name (default `cloudflare-allowme`) and `ALLOWME_CONTAINER_NAME` for the container name. Other settings from the table below can be added to `vars` in `worker/wrangler.jsonc`.
+To deploy with GitHub Actions instead, see [.github/workflows/deploy-worker.yml](.github/workflows/deploy-worker.yml). It needs these repository secrets: `CLOUDFLARE_API_TOKEN` (with Workers deploy permissions), `CLOUDFLARE_ACCOUNT_ID`, `ALLOWME_DOMAIN`, `ALLOWME_CF_ZONE` and `ALLOWME_SERVER_SECRET`. Optionally set `ALLOWME_WORKER_NAME` to override the worker name (default `cloudflare-allowme`). Other settings from the table below can be added to `vars` in `worker/wrangler.jsonc`.
 
-Please note that the container is ephemeral: the list of IPs banned due to failed authentication is kept in memory and reset whenever the container restarts.
+The list of IPs banned due to failed authentication is persisted to the Durable Object storage, so it's kept between restarts.
+
+If you're upgrading from a previous version that was using Cloudflare Containers, the old container might not be deleted automatically. After deploying, get its ID with `npx wrangler containers list` and remove it with `npx wrangler containers delete <ID>`.
 
 ## Service configuration
 
