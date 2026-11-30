@@ -208,6 +208,39 @@ If `$ALLOWME_ADMIN_ENABLED` is enabled and `$ALLOWME_ADMIN_PASSWORD` is set, a s
 
 The dashboard page is only accessible from IPs currently on the allow list, and its actions require the admin password. Failed password attempts count towards the same `$ALLOWME_IP_DENYCOUNT` / `$ALLOWME_IP_BLOCKINTERVAL` banning rules as the other endpoints.
 
+On Cloudflare Workers, set `ALLOWME_ADMIN_ENABLED` to "true" in the `vars` of `worker/wrangler.jsonc`, and the password with `npx wrangler secret put ALLOWME_ADMIN_PASSWORD`.
+
+#### Running the dashboard on a separate host
+
+The dashboard API needs access to the service state, so it can't be fully detached from the service. But you can expose only the dashboard on another host (for example a VPS with your other admin tools) using a reverse proxy. Sample [Caddy](https://caddyserver.com/) configuration, where `allowme.mydomain.com` is the AllowMe service:
+
+```
+allowme-admin.mydomain.com {
+    redir / /admin
+
+    @admin path /admin /admin/api/*
+    handle @admin {
+        reverse_proxy https://allowme.mydomain.com {
+            header_up Host allowme.mydomain.com
+            header_up -CF-Connecting-IP
+            header_up -X-Forwarded-For
+        }
+    }
+
+    handle {
+        respond 404
+    }
+}
+```
+
+Please note:
+
+- The service will see the IP of the proxy host instead of yours, so that IP (v4 and v6, if available) must be on the IP list. Add it manually on Cloudflare with a comment that does not start with "AllowMe: " or "expires:", so it's not removed by the cleanup.
+- Anyone who can reach the proxy passes the IP check, so restrict the access to it (VPN, IP restrictions, or a cookie based login). Basic auth on the proxy won't work, as the dashboard uses the `Authorization` header.
+- The "Allow my IP" action will allow the IP of the proxy host. Enter your own IP instead.
+- Failed password attempts count towards the IP of the proxy host, so they can temporarily ban everyone using it.
+- The dashboard must be served from its own (sub)domain, and not from a subfolder.
+
 ### Authentication
 
 All endpoints except the root "/" require an `Authorization: Bearer $ALLOWME_SERVER_SECRET` header. If missing, a prompt should be displayed on the browser, asking for username (ALLOWME_SERVER_USER) and password (ALLOWME_SERVER_SECRET). If the `$ALLOWME_SERVER_PROMPT` is set to false, then the prompt will be disabled and the request will be rejected.
