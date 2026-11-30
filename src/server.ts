@@ -2,6 +2,7 @@
 
 import {getBoolean, getDevice} from "./utils"
 import settings from "./settings.js"
+import state from "./state"
 import * as admin from "./admin"
 import * as cloudflare from "./cloudflare"
 import logger from "anyhow"
@@ -14,13 +15,9 @@ let server: http.Server
 let timer: NodeJS.Timeout
 
 // Service start time, used by the admin dashboard.
-const startedAt = new Date()
+let startedAt: Date
 
-// List of failed and banned IPs due to failed authentication.
-// Please note that this is related to the AllowMe service
-// itself, and NOT the Cloudflare IP list.
-const failedIps: {[ip: string]: number} = {}
-const bannedIps: {[ip: string]: Date} = {}
+const {failedIps, bannedIps} = state
 
 /**
  * Prepare the Express app and server.
@@ -92,14 +89,6 @@ export const prepare = (): void => {
     // Home route.
     app.get("/", async (req, res) => {
         logger.info("Server.home", getClientIP(req))
-
-        // Cloudflare health probes can't follow redirects, so they get a plain 200.
-        const probeHost = req.hostname == "ping" || req.hostname == "containerstarthealthcheck"
-        const probeIp = req.socket.remoteAddress == "::ffff:10.1.0.0" && !req.headers["cf-connecting-ip"]
-        if (probeHost || probeIp) {
-            res.status(200).send("OK")
-            return
-        }
 
         if (settings.server.home.substring(0, 8) == "https://") {
             res.redirect(settings.server.home)
@@ -221,7 +210,7 @@ export const prepare = (): void => {
                 })
 
                 res.json({
-                    uptime: Math.round(process.uptime()),
+                    uptime: Math.round((new Date().valueOf() - startedAt.valueOf()) / 1000),
                     startedAt: startedAt,
                     clientIp: getClientIP(req),
                     cloudflare: {
@@ -309,9 +298,25 @@ export const prepare = (): void => {
 }
 
 /**
- * Start the HTTP server.
+ * Unban IPs after the block interval has passed.
  */
-export const start = (): void => {
+export const authCleanup = (): void => {
+    const minDate = new Date().valueOf() - parseInt(settings.ip.blockInterval) * 1000 * 60
+    const entries = Object.entries(bannedIps)
+
+    for (let [ip, blockDate] of entries) {
+        if (blockDate.valueOf() < minDate) {
+            logger.warn("Server.authCleanup", ip, "Unblocked")
+            delete bannedIps[ip]
+        }
+    }
+}
+
+/**
+ * Start the HTTP server.
+ * @param useTimers Schedule the cleanup timers, should be false if the cleanup is triggered externally.
+ */
+export const start = (useTimers = true): void => {
     if (server) {
         logger.warn("Server.start", "Already running")
         return
@@ -320,6 +325,8 @@ export const start = (): void => {
     try {
         server = http.createServer(app)
 
+        startedAt = new Date()
+
         const logConfig = []
         const listenOk = () => logger.info("Server.start", `Listening on port ${settings.server.port}`)
         const listenError = (err) => logger.error("Server.error", err)
@@ -327,7 +334,7 @@ export const start = (): void => {
         server.listen(parseInt(settings.server.port), listenOk).on("error", listenError)
 
         if (parseInt(settings.ip.maxAge) > 0) {
-            timer = setInterval(() => cloudflare.cleanup().catch(() => {}), 1000 * 60 * 60)
+            if (useTimers) timer = setInterval(() => cloudflare.cleanup().catch(() => {}), 1000 * 60 * 60)
             logConfig.push(`IP max age: ${settings.ip.maxAge}m`)
         } else {
             logConfig.push(`IP max age disabled`)
@@ -339,22 +346,10 @@ export const start = (): void => {
             logConfig.push(`IP block disabled`)
         }
 
-        // Cleanup blocked IPs every 5 minutes.
-        const authCleanup = () => {
-            const minDate = new Date().valueOf() - parseInt(settings.ip.blockInterval) * 1000 * 60
-            const entries = Object.entries(bannedIps)
-
-            for (let [ip, blockDate] of entries) {
-                if (blockDate.valueOf() < minDate) {
-                    logger.warn("Server.authCleanup", ip, "Unblocked")
-                    delete bannedIps[ip]
-                }
-            }
-        }
-
         logger.info("Server.start", logConfig.join(" | "))
 
-        setInterval(authCleanup, 1000 * 60 * 5)
+        // Cleanup blocked IPs every 5 minutes.
+        if (useTimers) setInterval(authCleanup, 1000 * 60 * 5)
     } catch (ex) {
         logger.error("Server.start", ex)
     }

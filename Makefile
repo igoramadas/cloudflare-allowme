@@ -23,6 +23,7 @@ update:
 	$(TSC)
 
 worker-install:
+	bun install
 	cd worker && npm install && npm run cf-typegen
 
 worker-dev:

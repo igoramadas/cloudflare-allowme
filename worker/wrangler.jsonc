@@ -7,20 +7,11 @@
     "observability": {
         "enabled": true
     },
-    "containers": [
-        {
-            "class_name": "AllowMeContainer",
-            "image": "../Dockerfile",
-            "image_build_context": "..",
-            "max_instances": 1,
-            "instance_type": "lite"
-        }
-    ],
     "durable_objects": {
         "bindings": [
             {
-                "name": "ALLOWME_CONTAINER",
-                "class_name": "AllowMeContainer"
+                "name": "ALLOWME",
+                "class_name": "AllowMe"
             }
         ]
     },
@@ -28,6 +19,11 @@
         {
             "tag": "v1",
             "new_sqlite_classes": ["AllowMeContainer"]
+        },
+        {
+            "tag": "v2",
+            "new_sqlite_classes": ["AllowMe"],
+            "deleted_classes": ["AllowMeContainer"]
         }
     ],
     "triggers": {

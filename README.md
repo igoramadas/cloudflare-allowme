@@ -135,9 +135,9 @@ $ pm2 start src/index.ts --interpreter bun
 
 ### Running on Cloudflare Workers
 
-The [worker](worker) folder has a Cloudflare Worker that runs the same Docker image as a [Cloudflare Container](https://developers.cloudflare.com/containers/) (requires the Workers Paid plan). The Worker forwards all requests to a single container, and a cron trigger wakes it up every hour so the IP cleanup keeps running.
+The [worker](worker) folder has a Cloudflare Worker that runs the service inside a single [Durable Object](https://developers.cloudflare.com/durable-objects/). A cron trigger runs the IP cleanup every hour.
 
-To deploy it from your machine (Docker must be running):
+To deploy it from your machine:
 
 ```
 $ make worker-install
@@ -149,9 +149,11 @@ $ npx wrangler deploy --domain allowme.mydomain.com --var ALLOWME_CF_ZONE:mydoma
 
 For local development, copy `worker/.dev.vars.example` to `worker/.dev.vars` and run `make worker-dev`.
 
-To deploy with GitHub Actions instead, see [.github/workflows/deploy-worker.yml](.github/workflows/deploy-worker.yml). It needs these repository secrets: `CLOUDFLARE_API_TOKEN` (with Workers and Containers deploy permissions), `CLOUDFLARE_ACCOUNT_ID`, `ALLOWME_DOMAIN`, `ALLOWME_CF_ZONE` and `ALLOWME_SERVER_SECRET`. Optionally set `ALLOWME_WORKER_NAME` to override the worker name (default `cloudflare-allowme`) and `ALLOWME_CONTAINER_NAME` for the container name. Other settings from the table below can be added to `vars` in `worker/wrangler.jsonc`.
+To deploy with GitHub Actions instead, see [.github/workflows/deploy-worker.yml](.github/workflows/deploy-worker.yml). It needs these repository secrets: `CLOUDFLARE_API_TOKEN` (with Workers deploy permissions), `CLOUDFLARE_ACCOUNT_ID`, `ALLOWME_DOMAIN`, `ALLOWME_CF_ZONE` and `ALLOWME_SERVER_SECRET`. Optionally set `ALLOWME_WORKER_NAME` to override the worker name (default `cloudflare-allowme`). Other settings from the table below can be added to `vars` in `worker/wrangler.jsonc`.
 
-Please note that the container is ephemeral: the list of IPs banned due to failed authentication is kept in memory and reset whenever the container restarts.
+The list of IPs banned due to failed authentication is persisted to the Durable Object storage, so it's kept between restarts.
+
+If you're upgrading from a previous version that was using Cloudflare Containers, the old container might not be deleted automatically. After deploying, get its ID with `npx wrangler containers list` and remove it with `npx wrangler containers delete <ID>`.
 
 ## Service configuration
 
@@ -205,6 +207,39 @@ ALLOWME_SERVER_PROMPT=false
 If `$ALLOWME_ADMIN_ENABLED` is enabled and `$ALLOWME_ADMIN_PASSWORD` is set, a simple admin dashboard is available on the /admin path. It shows the service status, the list of currently allowed and banned IPs, and lets you allow, remove and unban IPs or trigger a cleanup.
 
 The dashboard page is only accessible from IPs currently on the allow list, and its actions require the admin password. Failed password attempts count towards the same `$ALLOWME_IP_DENYCOUNT` / `$ALLOWME_IP_BLOCKINTERVAL` banning rules as the other endpoints.
+
+On Cloudflare Workers, set `ALLOWME_ADMIN_ENABLED` to "true" in the `vars` of `worker/wrangler.jsonc`, and the password with `npx wrangler secret put ALLOWME_ADMIN_PASSWORD`.
+
+#### Running the dashboard on a separate host
+
+The dashboard API needs access to the service state, so it can't be fully detached from the service. But you can expose only the dashboard on another host (for example a VPS with your other admin tools) using a reverse proxy. Sample [Caddy](https://caddyserver.com/) configuration, where `allowme.mydomain.com` is the AllowMe service:
+
+```
+allowme-admin.mydomain.com {
+    redir / /admin
+
+    @admin path /admin /admin/api/*
+    handle @admin {
+        reverse_proxy https://allowme.mydomain.com {
+            header_up Host allowme.mydomain.com
+            header_up -CF-Connecting-IP
+            header_up -X-Forwarded-For
+        }
+    }
+
+    handle {
+        respond 404
+    }
+}
+```
+
+Please note:
+
+- The service will see the IP of the proxy host instead of yours, so that IP (v4 and v6, if available) must be on the IP list. Add it manually on Cloudflare with a comment that does not start with "AllowMe: " or "expires:", so it's not removed by the cleanup.
+- Anyone who can reach the proxy passes the IP check, so restrict the access to it (VPN, IP restrictions, or a cookie based login). Basic auth on the proxy won't work, as the dashboard uses the `Authorization` header.
+- The "Allow my IP" action will allow the IP of the proxy host. Enter your own IP instead.
+- Failed password attempts count towards the IP of the proxy host, so they can temporarily ban everyone using it.
+- The dashboard must be served from its own (sub)domain, and not from a subfolder.
 
 ### Authentication
 
